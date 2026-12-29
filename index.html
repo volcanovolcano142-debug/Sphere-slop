@@ -1259,7 +1259,13 @@ async function joinCode(code){
     party=await net.join('mb-'+code.toLowerCase()); joined=code;
     clearAll(true); log.length=0;
     game=fresh(); joinedAt=Date.now(); victims={}; hud.visible=true; setKiller(false); go('lobby');
-    status='Joined. Friends type the same code';
+    status='Entering lobby '+code+'…';
+    const room=party; // give the others a moment to answer before saying which it was
+    setTimeout(()=>{
+      if(party!==room) return;
+      status=room.peers().some(p=>!p.sameTab)?'Joined lobby '+code:'Created lobby '+code+'. Friends type the same code';
+      drawPc();
+    },2000);
   }catch(e){status='Couldn’t join. Try again';}
   joining=false; drawPc();
 }
