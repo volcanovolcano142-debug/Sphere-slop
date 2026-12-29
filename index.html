@@ -1,5 +1,5 @@
 <!doctype html>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta charset="utf-8">
 <title>Mirror Box</title>
 <meta name="claude:search" content="A WebXR VR game in a big box with a mirror. You move by pushing off surfaces with your hands, like Gorilla Tag, and your avatar is a grey low-poly head and two hands.">
@@ -124,6 +124,7 @@ mirror.onBeforeRender=(...a)=>{const v=head.visible, w=gusts.visible, t=tint.vis
 // Killer: Raddish. Skin, face and cuts traced from the screenshots
 const radSkin=new THREE.MeshStandardMaterial({color:0x80504f,flatShading:true,roughness:1});
 const cut=new THREE.MeshStandardMaterial({color:0x4a0004,flatShading:true,roughness:1,side:THREE.DoubleSide});
+const hangSkin=new THREE.MeshStandardMaterial({color:0x636e6d,flatShading:true,roughness:1});
 const normalFace=new THREE.Group(), radFace=new THREE.Group(); radFace.visible=false;
 normalFace.add(...head.children); head.add(normalFace,radFace);
 const R=0.22;
@@ -190,6 +191,39 @@ const hurtFace=new THREE.Group(); hurtFace.visible=false;
   ].forEach((p,i)=>{const dx=i<4?35:i<6?-35:0; decal(p.map(([x,y])=>[964+(x+dx-1008)*0.924,589+(y-540)*0.924]));}); // dx pulls the eyes together
   hurtFace.add(...head.children.slice(before)); head.add(hurtFace);
 }
+// Killer: Hanger. Face and hooked crank traced from the screenshots
+const hangFace=new THREE.Group(); hangFace.visible=false;
+const hangPaint=(()=>{
+  // outlines in screenshot pixels, then the head's centre and radius there
+  const front=[[[830,350],[875,332],[990,340],[1045,362],[1090,430],[1115,510],[1090,590],[1035,615],[1010,668],[905,680],[885,698],[800,672],[775,600],[745,555],[765,520],[742,500],[748,440],[800,395]]];
+  const left=[[[580,585],[665,583],[706,437],[680,398],[762,298],[792,286],[712,385],[668,590],[682,617],[737,592],[750,415],[800,380],[832,383],[888,578],[873,597],[912,720],[1094,653],[1152,760],[1120,812],[915,863],[890,865],[925,920],[860,975],[760,900],[668,843],[610,750]],
+    [[1035,455],[1102,522],[1077,578],[966,558]],[[924,880],[1110,934],[993,974],[860,975]]];
+  const right=[[[970,418],[1035,420],[1075,440],[1125,500],[1140,600],[1105,665],[1060,738],[1018,750],[1032,702],[1055,700],[1058,625],[1100,620],[1110,578],[1096,520],[1078,578],[1060,595],[1024,495],[1002,572],[985,576],[972,480],[986,476]]];
+  const inside=(polys,[cx,cy,r],u,v)=>polys.some(p=>{
+    const x=cx+u*r, y=cy-v*r; let odd=false;
+    for(let i=0,j=p.length-1;i<p.length;j=i++) if((p[i][1]>y)!==(p[j][1]>y) && x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0]) odd=!odd;
+    return odd;
+  });
+  const c=document.createElement('canvas'); c.width=512; c.height=256;
+  const g=c.getContext('2d'); g.fillStyle='#3b2325';
+  for(let py=0;py<256;py++) for(let px=0;px<512;px++){
+    const t=(py+0.5)/256*Math.PI, f=(px+0.5)/512*Math.PI*2;
+    const x=-Math.cos(f)*Math.sin(t), y=Math.cos(t), z=Math.sin(f)*Math.sin(t);
+    if((z<0&&inside(front,[928,520,205],-x,y)) || (x>0.3&&inside(right,[936,575,210],-z,y)) || (x<-0.3&&inside(left,[975,610,390],z,y))) g.fillRect(px,py,1,1);
+  }
+  return new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(c),alphaTest:0.5,flatShading:true,roughness:1});
+})();
+const shell=new THREE.Mesh(head.geometry,hangPaint); shell.scale.setScalar(1.006); hangFace.add(shell);
+const eyePink=new THREE.MeshStandardMaterial({color:0x93706f,flatShading:true,roughness:1});
+for(const [u,v,r] of [[-0.44,0,0.07],[0.48,0.2,0.062]]){
+  const out=V(-u,v,-Math.sqrt(1-u*u-v*v));
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(r,12,8),eyePink);
+  eye.position.copy(out).multiplyScalar(0.218); eye.quaternion.setFromUnitVectors(V(0,0,1),out); eye.scale.z=0.65;
+  const hole=new THREE.Mesh(new THREE.CircleGeometry(r*0.46,9),ink);
+  hole.position.copy(out).multiplyScalar(0.221+r*0.65); hole.quaternion.copy(eye.quaternion);
+  hangFace.add(eye,hole);
+}
+head.add(hangFace);
 let playerHurtUntil=0;
 function hurtPlayer(){
   if(killer||performance.now()<playerHurtUntil-6000) return;
@@ -223,10 +257,43 @@ function loft(sections,color){
 loft([[0.14,0,0.413,0.413],[0.088,0.019,0.387,0.44],[0.012,0.019,0.387,0.44],[0.012,0.022,0.29,0.446],[-0.205,0.022,0.29,0.446]],0x55282a);
 loft([[-0.205,0.022,0.29,0.446],[-0.28,0,0.262,0.475]],0x85807e);
 
+// the raddish axe and the hanger share one holder; only one shows at a time
+const radAxe=new THREE.Group(); radAxe.add(...axe.children);
+const coil=new THREE.Group(), hanger=new THREE.Group(); hanger.visible=false; hanger.scale.setScalar(1.35); axe.add(radAxe,hanger);
+{
+  const c=document.createElement('canvas'); c.width=64; c.height=256;
+  const g=c.getContext('2d'); g.fillStyle='#8a6736'; g.fillRect(0,0,64,256);
+  for(let y=-64;y<320;y+=32) for(const [w,dy,col] of [[9,0,'#4a2f14'],[5,14,'#b08a4e']]){g.strokeStyle=col; g.lineWidth=w; g.beginPath(); g.moveTo(0,y+dy); g.lineTo(64,y+dy+32); g.stroke();}
+  const timber=new THREE.MeshStandardMaterial({map:new THREE.CanvasTexture(c),flatShading:true,roughness:1});
+  const metalGrey=new THREE.MeshStandardMaterial({color:0x808083,flatShading:true,roughness:0.8});
+  const blooded=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:0.8});
+  const point=flat(0x2b1012);
+  // a rod from a to b, points given as [z, y]
+  const rod=(a,b,r,mat,r2=r)=>{
+    const from=V(0,a[1],a[0]), to=V(0,b[1],b[0]), dir=to.clone().sub(from), len=dir.length();
+    const geo=new THREE.CylinderGeometry(r2,r,len,10);
+    if(mat===blooded){ // grey fading to dried blood towards the far end
+      const pos=geo.attributes.position, cols=[], grey0=new THREE.Color(0x808083), red=new THREE.Color(0x2b1012);
+      for(let i=0;i<pos.count;i++){const k=grey0.clone().lerp(red,pos.getY(i)>0?1:0); cols.push(k.r,k.g,k.b);}
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
+    }
+    const m=new THREE.Mesh(geo,mat); m.position.copy(from).addScaledVector(dir,0.5);
+    m.quaternion.setFromUnitVectors(UP,dir.normalize()); hanger.add(m);
+  };
+  rod([0,-0.04],[0,0.118],0.022,timber);
+  rod([0.008,0.108],[-0.115,0.06],0.021,timber);
+  rod([-0.105,0.05],[-0.105,0.19],0.022,timber);
+  coil.add(...hanger.children); hanger.add(coil); // the first three rods are the coiled rope
+  rod([-0.2,0.193],[0.038,0.193],0.022,metalGrey);
+  rod([-0.19,0.198],[-0.26,0.135],0.022,blooded);
+  rod([0.028,0.198],[0.098,0.135],0.022,blooded);
+  rod([-0.26,0.135],[-0.3,0.055],0.022,point,0);
+  rod([0.098,0.135],[0.142,0.075],0.022,point,0);
+}
 const gripTilt=new THREE.Quaternion().setFromAxisAngle(V(1,0,0),-Math.PI/2);
 const centre=V(0,0.22,0), tip=V(0,0.37,-0.28);
 const axeState={mode:'held',pos:V(),vel:V(),handVel:V(),prevHand:null,prevTip:null,slashAt:0,whooshAt:0};
-let killer=false, pressedAt=0, touchingButton=false;
+let drawControls=()=>{}, hooked=null, hookFree=0, killer=false, killerType='rad', touchingHang=false, pressedAt=0, touchingButton=false;
 // red tint: a see-through shell around your eyes, so it works inside the headset
 const tint=new THREE.Mesh(new THREE.SphereGeometry(0.3,16,10),new THREE.ShaderMaterial({transparent:true,side:THREE.BackSide,depthTest:false,depthWrite:false,
   vertexShader:'varying vec3 v; void main(){ vec4 p=modelViewMatrix*vec4(position,1.0); v=p.xyz; gl_Position=projectionMatrix*p; }',
@@ -241,15 +308,28 @@ function swish(from,to,len,vol){
   g.gain.setValueAtTime(0.001,t); g.gain.linearRampToValueAtTime(vol,t+len*0.3); g.gain.exponentialRampToValueAtTime(0.001,t+len);
   n.connect(f).connect(g).connect(ac.destination); n.start(t); n.stop(t+len);
 }
-function setKiller(on){
-  killer=on; tint.visible=on; radFace.visible=on; normalFace.visible=!on;
-  [head,handL,handR].forEach(m=>m.material=on?radSkin:grey);
+// grow or shrink the player, keeping the spot on the floor under your head
+const HANGER_SIZE=1.35;
+function resize(to){
+  const k=to/rig.scale.x;
+  if(k===1) return;
+  const foot=V(headPos.x,rig.position.y,headPos.z);
+  const grow=p=>p.sub(foot).multiplyScalar(k).add(foot);
+  grow(rig.position); grow(headPos); hands.forEach(h=>grow(h.target));
+  rig.scale.setScalar(to); reset();
+}
+function setKiller(on,type=killerType){
+  killer=on; killerType=type; drawControls(type); resize(on&&type==='hang'?HANGER_SIZE:1); tint.visible=on; normalFace.visible=!on;
+  const rad=on&&type==='rad', hang=on&&type==='hang';
+  radFace.visible=rad; hangFace.visible=hang; radAxe.visible=type==='rad'; hanger.visible=type==='hang';
+  tip.set(0,...(type==='hang'?[0.074,-0.405]:[0.37,-0.28])); centre.set(0,...(type==='hang'?[0.16,-0.11]:[0.22,0]));
+  [head,handL,handR].forEach((m,i)=>{m.material=rad?radSkin:hang?hangSkin:grey; m.scale.setScalar(hang?(i?1.4:1.5):1);});
   axe.visible=on; axeState.mode='held'; axeState.prevHand=axeState.prevTip=null;
   if(ac) tone(on?150:440,0.3,0.25);
 }
-function pressButton(){
+function pressButton(type='rad'){
   if(performance.now()-pressedAt<800) return;
-  pressedAt=performance.now(); setKiller(!killer);
+  pressedAt=performance.now(); setKiller(!(killer&&killerType===type),type);
 }
 function holdAxe(){
   if(axe.parent!==scene) scene.add(axe);
@@ -259,8 +339,134 @@ function holdAxe(){
 }
 const axeCentre=()=>centre.clone().applyQuaternion(axe.quaternion).add(axe.position);
 
-function trigger(){ // right trigger: drop or throw, then call it back
+// The Hanger's rope hook: trigger fires it, trigger again reels it back
+const HOOK_REACH=12, HOOK_SPEED=28, HOOK_COOLDOWN=200;
+let hookReady=0; // when the hook can be fired again
+const ropeGeo=new THREE.CylinderGeometry(0.028,0.028,1,8), ropeMat=coil.children[0].material.clone();
+ropeMat.map=ropeMat.map.clone(); ropeMat.map.wrapT=THREE.RepeatWrapping; ropeMat.map.needsUpdate=true;
+const ropeEnd=(pos,quat)=>V(0,0.19,-0.105).multiplyScalar(1.35).applyQuaternion(quat).add(pos); // where the rope ties onto the hook
+const newRope=parent=>{const m=new THREE.Mesh(ropeGeo,ropeMat); m.visible=false; m.frustumCulled=false; parent.add(m); return m;};
+function drawRope(m,from,to){
+  const v=to.clone().sub(from), len=v.length();
+  m.visible=len>0.05;
+  if(!m.visible) return;
+  ropeMat.map.repeat.y=len*5; m.position.copy(from).addScaledVector(v,0.5); m.scale.y=len; m.quaternion.setFromUnitVectors(UP,v.divideScalar(len));
+}
+const rope=newRope(scene);
+const setHook=()=>axe.position.copy(axeState.pos).sub(tip.clone().applyQuaternion(axe.quaternion)); // axeState.pos is the hook's tip
+function fireHook(aim){
+  const a=axeState;
+  if(a.mode==='returning') return;
+  if(a.mode!=='held'){a.mode='returning'; swish(1400,400,0.3,0.5); return;}
+  if(hooked||performance.now()<hookReady) return;
+  const dir=(aim||V(0,0,-1).applyQuaternion(headQuat)).normalize();
+  a.pos.copy(handR.position);
+  if(rayCast(headPos,a.pos.clone().sub(headPos),a.pos.distanceTo(headPos))) a.pos.copy(headPos); // hand poked through a wall
+  a.vel.copy(dir).multiplyScalar(HOOK_SPEED); a.thrown=false; a.mode='shot';
+  axe.quaternion.setFromUnitVectors(V(0,0,-1),dir); setHook();
+  swish(300,1800,0.35,0.7);
+}
+// the fired hook can bury itself in a survivor or dummy; yank your hand to rip it back
+let yankMsg=null, lastYank=0;
+const preyPoint=p=>p.id?others.get(p.id).h.position.clone().add(V(0,-0.3,0)):p.d.parts[0].m.position.clone();
+function catchPrey(step){
+  const a=axeState, len=step.length(), dir=step.clone().normalize();
+  const wall=sphereCast(a.pos,0.03,step,len), reach=wall?wall.distance:len; // nothing gets hooked through a wall
+  const path=new THREE.Line3(a.pos.clone(),a.pos.clone().addScaledVector(dir,reach)), near3=V();
+  let prey=null;
+  if(where==='bunker'&&game.p==='round') for(const [id,o] of others){
+    if(!game.ids.includes(id)||game.dead.includes(id)) continue;
+    const head=o.h.position, body=head.clone().add(V(0,-0.4,0));
+    if([head,body].some(p=>path.closestPointToPoint(p,true,near3).distanceTo(p)<0.38)){prey={id}; break;}
+  }
+  if(!prey){const v=dummyInPath(a.pos,step,reach); if(v) prey={d:v.d,part:v.p};}
+  if(!prey) return false;
+  a.mode='caught'; a.prey=prey; a.dir=dir; a.since=performance.now(); a.prevRel=null;
+  if(prey.id) victims[prey.id]=Math.min(HP,(victims[prey.id]||0)+SWING);
+  else {
+    const p=prey.part, from=p.m.position.clone();
+    prey.d.last=0; hurt(prey.d,from,dir.clone().multiplyScalar(2));
+    axeWound(prey.d,p,dir.clone().negate());
+  }
+  if(ac){tone(100,0.6,0.2); swish(900,200,0.15,0.7);}
+  return true;
+}
+function holdPrey(dt){
+  const a=axeState, p=a.prey;
+  const rel=hands[1].target.clone().sub(headPos).applyQuaternion(rig.quaternion.clone().invert());
+  const speed=a.prevRel?rel.distanceTo(a.prevRel)/dt/rig.scale.x:0;
+  a.prevRel=rel;
+  const gone=p.id?!others.has(p.id)||where!=='bunker'||game.dead.includes(p.id):!dummies.includes(p.d);
+  if(gone){a.mode='returning'; return;}
+  a.pos.copy(preyPoint(p)).addScaledVector(a.dir,-0.12);
+  if(a.pos.distanceTo(handR.position)>HOOK_REACH+2){a.mode='returning'; return;}
+  if(performance.now()-a.since>300&&speed>2.2&&speed<15){ // yank!
+    a.mode='returning'; swish(400,1800,0.2,0.8);
+    if(p.id) yankMsg=[Date.now(),p.id];
+    else {
+      const pull=headPos.clone().sub(a.pos).setY(0).normalize().multiplyScalar(3.5); pull.y=2;
+      if(p.d.state!=='dead') p.d.state='down';
+      p.d.time=0; p.d.parts.forEach(q=>q.vel.copy(pull));
+    }
+  }
+}
+// run on the yanked survivor's headset: a short tug towards the killer
+function yanked(from){
+  const pull=V(from[0],headPos.y,from[2]).sub(headPos).normalize().multiplyScalar(3.5);
+  reset(); velocity.set(pull.x,2,pull.z);
+}
+// B: fling yourself to where the hook is stuck, and pull it free
+let bDown=false;
+function zip(){
+  const a=axeState;
+  if(!killer||killerType!=='hang'||(a.mode!=='stuck'&&a.mode!=='caught')) return;
+  const to=a.pos.clone().sub(headPos), time=THREE.MathUtils.clamp(to.length()/11,0.25,1);
+  const launch=to.divideScalar(time);
+  launch.y=Math.max(launch.y+4.9*time,3); // aim a little high to make up for gravity
+  gripping.fill(null); pivot=-1; reset(); velocity.copy(launch.clampLength(0,17));
+  a.mode='returning'; swish(300,2000,0.5,0.8);
+}
+function flyHook(dt){
+  const a=axeState;
+  if(a.mode==='shot'){
+    const step=a.vel.clone().multiplyScalar(dt);
+    if(catchPrey(step)){setHook(); return;}
+    const hit=sphereCast(a.pos,0.03,step,step.length());
+    if(hit){
+      a.pos.copy(hit.point); a.mode='stuck';
+      a.length=Math.max(1,a.pos.distanceTo(handR.position)+0.4); // how far you can stray
+      doors.forEach((d,i)=>{if(d.box.distanceToPoint(a.pos)<0.5) hitDoor(d,i);}); // the thrown hook damages doors, like Raddish's axe
+      if(ac){SURFACE[surfaceAt(hit.point)](0.7); swish(2500,500,0.09,0.4);}
+    } else {
+      a.pos.add(step);
+      if(a.pos.distanceTo(handR.position)>HOOK_REACH) a.mode='returning';
+    }
+  } else if(a.mode==='caught') holdPrey(dt);
+  else if(a.mode==='returning'){
+    const to=handR.position.clone().sub(a.pos), d=to.length();
+    if(d<HOOK_SPEED*dt+0.3){a.mode='held'; hookReady=performance.now()+HOOK_COOLDOWN; holdAxe(); if(ac) tone(180,0.4,0.1); return;}
+    a.pos.addScaledVector(to,HOOK_SPEED*dt/d);
+  }
+  setHook();
+}
+function tether(dt){
+  const a=axeState, out=killer&&killerType==='hang'&&a.mode!=='held';
+  coil.visible=!out;
+  if(!out){rope.visible=false; return;}
+  if(a.mode==='stuck'&&pivot<0){
+    const v=hands[1].target.clone().sub(a.pos), d=v.length();
+    if(d>a.length){
+      v.divideScalar(d);
+      const away=velocity.dot(v); if(away>0) velocity.addScaledVector(v,-away);
+      shiftRig(v.clone().multiplyScalar(-Math.min(d-a.length,12*dt)));
+      collide();
+    }
+  }
+  drawRope(rope,handR.position,ropeEnd(axe.position,axe.quaternion));
+}
+function trigger(aim){ // right trigger: drop or throw, then call it back
   if(!killer) return;
+  if(killerType==='hang') return fireHook(aim);
   const a=axeState;
   if(a.mode==='held'){
     holdAxe(); a.pos.copy(axeCentre());
@@ -296,6 +502,7 @@ function updateAxe(dt){
     a.prevTip=t; return;
   }
   a.prevTip=null;
+  if(killerType==='hang') return flyHook(dt);
   if(a.mode==='stuck'||a.mode==='impaled') return;
   const spin=()=>{
     axe.rotateX(-22*dt);
@@ -318,6 +525,45 @@ function updateAxe(dt){
   if(a.thrown && now-a.whooshAt>180){a.whooshAt=now; swish(500,1100,0.17,0.35);}
 }
 
+// The Hanger's hook stays in whoever it hits until you yank your hand away
+const hookPoint=()=>tip.clone().applyQuaternion(axe.quaternion).add(axe.position);
+function latch(victim){ // {id} for a player, {d} for a dummy
+  if(killerType!=='hang'||hooked||performance.now()<hookFree||axeState.mode!=='held') return;
+  hooked={...victim,since:performance.now(),prev:null};
+  if(ac){tone(120,0.5,0.2); swish(900,200,0.15,0.6);}
+}
+function unhook(){
+  if(!hooked) return;
+  hookFree=performance.now()+700;
+  if(hooked.id) punchedAt['s'+hooked.id]=hookFree; else hooked.d.last=hookFree;
+  hooked=null;
+  if(ac) swish(400,1800,0.18,0.7);
+}
+function updateHook(dt){
+  if(!hooked) return;
+  const h=hooked, now=performance.now();
+  // your hand against your own body, so walking and turning don't count as a yank
+  const rel=hands[1].target.clone().sub(headPos).applyQuaternion(rig.quaternion.clone().invert());
+  const speed=h.prev?rel.distanceTo(h.prev)/dt/rig.scale.x:0;
+  h.prev=rel;
+  const other=h.id&&others.get(h.id);
+  const gone=h.id?where!=='bunker'||!other||game.dead.includes(h.id):!dummies.includes(h.d);
+  const at=hookPoint(), body=!gone&&(h.id?other.h.position:h.d.parts[0].m.position);
+  if(!killer||killerType!=='hang'||gone||body.distanceTo(at)>3.5||(now-h.since>400&&speed>2.2&&speed<15)) return unhook();
+  if(h.d){ // the dummy hangs from the hook
+    const d=h.d, p=d.parts[0];
+    if(d.state!=='dead') d.state='down';
+    d.time=0; p.remoteAt=at; p.remoteUntil=now+150;
+  }
+}
+// run on the hooked survivor's own headset: the hook hauls you along
+function dragged(to,dt){
+  const pull=V().fromArray(to).sub(headPos);
+  pull.y+=0.3; // it's in your body, a little below your eyes
+  shiftRig(pull.multiplyScalar(Math.min(1,12*dt)).clampLength(0,8*dt));
+  collide(); reset();
+}
+
 // The button in the room: slap it, or aim at it and pull a trigger
 const label=document.createElement('canvas'); label.width=512; label.height=192;
 const lg=label.getContext('2d');
@@ -328,10 +574,23 @@ const sign=new THREE.Mesh(new THREE.BoxGeometry(0.64,0.24,0.06),[iron,iron,iron,
 sign.position.set(1.1,0.6,-4.9); scene.add(sign);
 const post=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.48,0.06),wood); post.position.set(1.1,0.24,-4.9); scene.add(post);
 const signBox=new THREE.Box3().setFromObject(sign);
+// Hanger button, between the dummy spawner and the Raddish button
+const hangLabel=document.createElement('canvas'); hangLabel.width=512; hangLabel.height=192;
+const kg=hangLabel.getContext('2d');
+kg.fillStyle='#3b2325'; kg.fillRect(0,0,512,192);
+kg.fillStyle='#fff'; kg.font='bold 54px system-ui,sans-serif'; kg.textAlign='center'; kg.textBaseline='middle';
+kg.fillText('Killer: Hanger',256,96);
+const hangSign=new THREE.Mesh(sign.geometry,[wood,wood,wood,wood,new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(hangLabel)}),wood]);
+hangSign.position.set(0,0.6,-4.9); scene.add(hangSign);
+const hangPost=post.clone(); hangPost.position.x=0; scene.add(hangPost);
+const hangBox=new THREE.Box3().setFromObject(hangSign);
 function checkSlap(){
   const touch=hands.some(h=>signBox.distanceToPoint(h.mesh.position)<0.08);
   if(touch && !touchingButton) pressButton();
   touchingButton=touch;
+  const hangTouch=hands.some(h=>hangBox.distanceToPoint(h.mesh.position)<0.08);
+  if(hangTouch && !touchingHang) pressButton('hang');
+  touchingHang=hangTouch;
   const spawnTouch=hands.some(h=>spawnBox.distanceToPoint(h.mesh.position)<0.08);
   if(spawnTouch && !touchingSpawn) spawnDummy();
   touchingSpawn=spawnTouch;
@@ -508,13 +767,21 @@ const slit=(w,h)=>{ // w and h are half the width and half the length
 };
 const stabLips=slit(0.12,0.48), stabCut=slit(0.045,0.4);
 const bleeds=[]; // fresh stabs, each dripping for 3 seconds
-function axeWound(d,part,toward,quat){ // toward: world direction from the part's centre to the blade
-  if(!quat) act('w',[d.id,d.parts.indexOf(part),round(toward.toArray()),round(axe.quaternion.toArray())]);
+// hook wound: a round, torn puncture with a short rip where the barb drags down
+const ragged=(r,n=14)=>Array.from({length:n},(_,i)=>{const a=i/n*Math.PI*2, k=r*(i%2?0.7:1+Math.random()*0.35); return new THREE.Vector2(Math.cos(a)*k,Math.sin(a)*k);});
+const rip=(w,len)=>[new THREE.Vector2(-w,0),new THREE.Vector2(-w*0.3,-len*0.55),new THREE.Vector2(w*0.2,-len),new THREE.Vector2(w*0.5,-len*0.4),new THREE.Vector2(w,0)];
+function axeWound(d,part,toward,quat,type=killerType){ // toward: world direction from the part's centre to the blade
+  if(!quat) act('w',[d.id,d.parts.indexOf(part),round(toward.toArray()),round(axe.quaternion.toArray()),type]);
   const inv=part.m.quaternion.clone().invert();
   const n=toward.clone().normalize().applyQuaternion(inv);
   const up=V(0,1,0).applyQuaternion(quat||axe.quaternion).applyQuaternion(inv); // the edge runs along the handle
-  part.m.add(stain(part.m.geometry,n,1,stabLips,up,blood), stain(part.m.geometry,n,1,stabCut,up));
-  bleeds.push({part,n,up:up.projectOnPlane(n).normalize(),time:3,wait:0});
+  const g=part.m.geometry, hook=type==='hang';
+  if(hook){
+    const down=UP.clone().applyQuaternion(inv); // the rip always runs downwards
+    part.m.add(stain(g,n,1,ragged(0.2),down,blood), stain(g,n,1,rip(0.09,0.5),down,blood),
+      stain(g,n,1,ragged(0.1,10),down), stain(g,n,1,rip(0.035,0.36),down));
+  } else part.m.add(stain(g,n,1,stabLips,up,blood), stain(g,n,1,stabCut,up));
+  bleeds.push({part,n,up:up.projectOnPlane(n).normalize().multiplyScalar(hook?0.15:1),time:hook?5:3,wait:0});
 }
 function unsplat(m){scene.remove(m); if(m.userData.own) m.geometry.dispose();}
 function drop(at,vel){
@@ -677,11 +944,13 @@ function updateDummies(dt){
     d.time+=dt;
     for(const h of hitters){
       if(grabs[h.hand]&&grabs[h.hand].d===d) continue; // the holding hand doesn't hurt
+      if(h.axe&&hooked&&hooked.d===d) continue;
       if(d.parts.some(p=>reach(p,h.at)<p.r+h.r && h.push.dot(p.m.position.clone().sub(h.at))>0)){
         const before=d.hits; hurt(d,h.at,h.push);
         if(h.axe && d.hits>before){
           const part=d.parts.reduce((x,y)=>reach(x,h.at)<reach(y,h.at)?x:y);
           axeWound(d,part,h.at.clone().sub(part.m.position));
+          latch({d});
         }
         break;
       }
@@ -914,7 +1183,8 @@ function iterativeCast(start,r,move,prec,singleHand){
 }
 function handPosition(h){
   const v=h.target.clone().sub(headPos);
-  return v.length()<maxArmLength?h.target.clone():v.setLength(maxArmLength).add(headPos);
+  const max=maxArmLength*rig.scale.x; // bigger body, longer arms
+  return v.length()<max?h.target.clone():v.setLength(max).add(headPos);
 }
 function shiftRig(v){
   rig.position.add(v); headPos.add(v);
@@ -1229,32 +1499,40 @@ let myName='Player'+(100+Math.random()*900|0);
 try{myName=localStorage.getItem('mirrorbox-name')||myName;}catch(e){}
 let field='name', typed=myName, codeIn='', joined='', party=null, status='Type a name, then press OK', net=null, joining=false;
 // Outside Claude (GitHub Pages and so on) players meet through a free public MQTT relay. Same calls as Claude's room
-const RELAY='wss://broker.emqx.io:8084/mqtt';
+// Several relays at once: if one is down or blocked, players still meet on the others
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081'];
 const relayNet={join:name=>new Promise((ok,fail)=>{
-  const client=window.mqtt.connect(RELAY,{connectTimeout:8000,reconnectPeriod:2000});
   const topic='mirrorbox-v1/'+name+'/', me='p'+Math.random().toString(36).slice(2,12), mine={}, seen=new Map();
-  const giveUp=setTimeout(()=>{client.end(true); fail(new Error('no relay'));},10000);
-  client.on('message',(t,data)=>{
-    const id=t.slice(topic.length);
-    if(id===me||data.length>20000) return;
-    if(!data.length){seen.delete(id); return;}
-    try{
-      const presence=JSON.parse(data.toString());
-      if(presence&&typeof presence==='object'&&(seen.size<12||seen.has(id))) seen.set(id,{peer:id,sameTab:false,presence,at:performance.now()});
-    }catch(e){}
-  });
-  client.on('connect',()=>client.subscribe(topic+'+',err=>{
-    if(err) return;
-    clearTimeout(giveUp);
-    ok({
-      presence(patch){Object.assign(mine,patch); if(client.connected) client.publish(topic+me,JSON.stringify(mine)); return Promise.resolve();},
-      peers(){
-        for(const [id,p] of seen) if(performance.now()-p.at>5000) seen.delete(id);
-        return [{peer:me,sameTab:true,presence:mine},...seen.values()];
-      },
-      leave(){client.publish(topic+me,''); client.end(); return Promise.resolve();}
+  let joined=false, seq=0;
+  const clients=RELAYS.map(url=>window.mqtt.connect(url,{connectTimeout:8000,reconnectPeriod:2000}));
+  const giveUp=setTimeout(()=>{clients.forEach(c=>c.end(true)); fail(new Error('no relay'));},12000);
+  const send=text=>clients.forEach(c=>{if(c.connected) c.publish(topic+me,text);});
+  const room={
+    presence(patch){Object.assign(mine,patch); mine.s=++seq; send(JSON.stringify(mine)); return Promise.resolve();},
+    peers(){
+      for(const [id,p] of seen) if(performance.now()-p.at>5000) seen.delete(id);
+      return [{peer:me,sameTab:true,presence:mine},...seen.values()];
+    },
+    leave(){send(''); clients.forEach(c=>c.end()); return Promise.resolve();}
+  };
+  clients.forEach(client=>{
+    client.on('error',()=>{});
+    client.on('message',(t,data)=>{
+      const id=t.slice(topic.length);
+      if(id===me||data.length>20000) return;
+      if(!data.length){seen.delete(id); return;}
+      try{
+        const presence=JSON.parse(data.toString()), old=seen.get(id);
+        if(!presence||typeof presence!=='object') return;
+        if(old&&presence.s<=old.presence.s) return; // the same news, arriving again by a slower relay
+        if(old||seen.size<12) seen.set(id,{peer:id,sameTab:false,presence,at:performance.now()});
+      }catch(e){}
     });
-  }));
+    client.on('connect',()=>client.subscribe(topic+'+',err=>{
+      if(err||joined) return;
+      joined=true; clearTimeout(giveUp); ok(room);
+    }));
+  });
 })};
 const netReady=window.claude?window.claude.use('room').then(r=>{net=r;},()=>{}):Promise.resolve(window.mqtt&&(net=relayNet));
 const keys=[];
@@ -1344,7 +1622,7 @@ function replay([,type,a]){
   const d=byId(a[0]);
   if(!d) return;
   if(type==='h'&&nums(a[1],3)&&nums(a[2],3)) hurt(d,vec(a[1]),vec(a[2]),true);
-  if(type==='w'&&d.parts[a[1]]&&nums(a[2],3)&&nums(a[3],4)) axeWound(d,d.parts[a[1]],vec(a[2]),new THREE.Quaternion().fromArray(a[3]));
+  if(type==='w'&&d.parts[a[1]]&&nums(a[2],3)&&nums(a[3],4)) axeWound(d,d.parts[a[1]],vec(a[2]),new THREE.Quaternion().fromArray(a[3]),a[4]==='hang'?'hang':'rad');
 }
 // One player (the host) also sends where every dummy is, so they don't drift apart
 const STATES=['stand','down','rising','dead'];
@@ -1380,12 +1658,13 @@ const nums=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
 const round=a=>a.map(n=>Math.round(n*1000)/1000);
 function makeOther(){
   const g=new THREE.Group(), h=new THREE.Mesh(head.geometry,grey);
-  const faces=[normalFace,radFace,hurtFace].map(f=>{const n=new THREE.Group(); f.children.forEach(c=>n.add(c.clone())); h.add(n); return n;});
+  const faces=[normalFace,radFace,hurtFace,hangFace].map(f=>{const n=new THREE.Group(); f.children.forEach(c=>n.add(c.clone())); h.add(n); return n;});
   const l=ball(0.075), r=ball(0.075), x=axe.clone(); x.visible=false;
   const c=document.createElement('canvas'); c.width=256; c.height=64;
   const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));
   tag.scale.set(0.6,0.15,1); g.add(h,l,r,tag,x); scene.add(g);
-  return {g,h,l,r,x,faces,tag,c,name:null,seen:null,stamp:null};
+  const cord=newRope(g);
+  return {g,h,l,r,x,cord,faces,tag,c,name:null,seen:null,stamp:null};
 }
 let sentAt=0;
 function syncPlayers(dt){
@@ -1397,10 +1676,10 @@ function syncPlayers(dt){
     for(const p of all) if(!host||p.peer<host.peer) host=p;
     if(performance.now()-sentAt>66){
       sentAt=performance.now();
-      party.presence({...extra,n:myName,h:round([...headPos.toArray(),...headQuat.toArray()]),
+      party.presence({...extra,kt:killerType,n:myName,h:round([...headPos.toArray(),...headQuat.toArray()]),
         l:round(handL.position.toArray()),r:round(handR.position.toArray()),
-        k:killer,e:performance.now()<playerHurtUntil,x:killer?axePose():null,a:log,
-        g:grabs.filter(Boolean).map(g=>[g.d.id,g.d.parts.indexOf(g.p),...round(g.p.m.position.toArray())]),
+        k:killer&&(killerType==='hang'?'hang':true),e:performance.now()<playerHurtUntil,x:killer?axePose():null,a:log,
+        g:grabs.filter(Boolean).map(g=>[g.d.id,g.d.parts.indexOf(g.p),...round(g.p.m.position.toArray())]).concat(hooked&&hooked.d?[[hooked.d.id,0,...round(hooked.d.parts[0].m.position.toArray())]]:[]).slice(-2),
         d:host&&host.sameTab?snapshot():null}).catch(()=>{});
     }
     for(const p of party.peers()){
@@ -1411,10 +1690,11 @@ function syncPlayers(dt){
       if(!o) others.set(p.peer,o=makeOther());
       o.h.position.fromArray(d.h); o.h.quaternion.fromArray(d.h,3);
       o.l.position.fromArray(d.l); o.r.position.fromArray(d.r);
-      const k=d.k===true;
-      [o.h,o.l,o.r].forEach(m=>m.material=k?radSkin:grey);
-      o.faces.forEach((f,i)=>f.visible=i===(k?1:d.e===true?2:0));
-      o.x.visible=k&&nums(d.x,7);
+      const k=d.k===true, hang=d.k==='hang';
+      [o.h,o.l,o.r].forEach((m,i)=>{m.material=k?radSkin:hang?hangSkin:grey; m.scale.setScalar(hang?(i?1.4:1.5):1);});
+      o.faces.forEach((f,i)=>f.visible=i===(k?1:hang?3:d.e===true?2:0));
+      o.x.children[0].visible=k; o.x.children[1].visible=hang;
+      o.x.visible=(k||hang)&&nums(d.x,7);
       if(o.x.visible){o.x.position.fromArray(d.x); o.x.quaternion.fromArray(d.x,3);}
       // replay what's new; skip what happened before you met
       const a=Array.isArray(d.a)?d.a.filter(Array.isArray):[];
@@ -1429,7 +1709,9 @@ function syncPlayers(dt){
         part.remoteAt=V().fromArray(g,2); part.remoteUntil=performance.now()+300;
       }
       if(host&&p.peer===host.peer&&p.presence!==o.stamp){o.stamp=p.presence; correct(d.d);}
-      o.tag.position.copy(o.h.position).y+=0.4;
+      if(hang&&o.x.visible&&o.r.position.distanceTo(o.x.position)>0.3) drawRope(o.cord,o.r.position,ropeEnd(o.x.position,o.x.quaternion)); else o.cord.visible=false;
+      o.x.children[1].children[0].visible=!o.cord.visible;
+      o.tag.position.copy(o.h.position).y+=d.k==='hang'?0.52:0.4;
       const name=String(d.n||'Player').slice(0,12);
       if(name!==o.name){
         o.name=name; const x=o.c.getContext('2d');
@@ -1449,15 +1731,135 @@ function box(cx,size,height,walls,ground){
   for(const e of [-1,1]){solid(1,height,size, cx+e*(size+1)/2,height/2,0, walls); solid(size,height,1, cx,height/2,e*(size+1)/2, walls);}
   const lamp=new THREE.PointLight(0xffeedd,0.5,size*1.5); lamp.position.set(cx,height-0.5,0); scene.add(lamp);
 }
-box(40,12,5,metal,metalDark);
+const brick=paint('#3a2a2c',g=>{ // staggered dark brickwork
+  g.fillStyle='#140f10';
+  for(let y=0;y<256;y+=32){g.fillRect(0,y,256,4); for(let x=(y/32%2)*32;x<256;x+=64) g.fillRect(x,y,4,32);}
+});
+const planks=paint('#3b2a1c',g=>{ // floorboards with grain
+  for(let x=0;x<256;x+=32){
+    g.fillStyle='#160f0a'; g.fillRect(x,0,3,256); g.fillRect(x,(x*5)%256,32,3);
+    g.fillStyle='rgba(255,210,150,0.07)'; for(let i=0;i<5;i++) g.fillRect(x+6+i*5,0,1,256);
+  }
+});
+const grainy=(base,line)=>paint(base,g=>{g.fillStyle=line; for(let y=6;y<256;y+=17) g.fillRect(0,y,256,2+y%3);});
+const chairWood=grainy('#8a5a2e','rgba(45,22,8,0.45)');
+brick.map.repeat.set(5,2); planks.map.repeat.set(4,4);
+brick.userData.sound='concrete'; planks.userData.sound=chairWood.userData.sound='wood';
+const lobbyLit=[brick,planks,chairWood];
+box(40,12,5,brick,planks);
+// Chairs: every piece turns together and faces the middle
+const cushion=paint('#7a1f24',g=>{g.fillStyle='rgba(0,0,0,0.2)'; for(let i=0;i<256;i+=12){g.fillRect(i,0,3,256); g.fillRect(0,i,256,3);}});
+lobbyLit.push(cushion);
 for(let i=0;i<8;i++){
-  const a=(i+0.5)*Math.PI/4, x=40+Math.sin(a)*2.4, z=Math.cos(a)*2.4;
-  solid(0.55,0.1,0.55, x,0.45,z, metal);
+  const a=(i+0.5)*Math.PI/4, x=40+Math.sin(a)*2.7, z=Math.cos(a)*2.7;
   const c=new THREE.Group(); c.position.set(x,0,z); c.rotation.y=a; scene.add(c);
-  for(const [w,h,d,px,py,pz] of [[0.55,0.6,0.07,0,0.8,0.25],[0.06,0.42,0.06,-0.22,0.21,-0.22],[0.06,0.42,0.06,0.22,0.21,-0.22],[0.06,0.42,0.06,-0.22,0.21,0.22],[0.06,0.42,0.06,0.22,0.21,0.22]]){
-    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),metal); m.position.set(px,py,pz); c.add(m);
+  const piece=(w,h,d,px,py,pz,mat=chairWood)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(px,py,pz); c.add(m);};
+  piece(0.56,0.07,0.56,0,0.46,0); piece(0.46,0.05,0.44,0,0.52,-0.02,cushion);
+  for(const e of [-0.23,0.23]){piece(0.07,0.43,0.07,e,0.215,-0.23); piece(0.07,1.18,0.07,e,0.59,0.24); piece(0.04,0.04,0.46,e,0.18,0);}
+  piece(0.56,0.12,0.06,0,1.12,0.24); piece(0.46,0.07,0.04,0,0.74,0.24);
+  for(const e of [-0.1,0.1]) piece(0.07,0.34,0.03,e,0.91,0.24);
+  solid(0.46,0.1,0.46, x,0.46,z, hidden); solids[solids.length-1].mat=chairWood; // the seat you can push off
+}
+// Killer tubes: each holds a killer; slap its button or point and pull a trigger
+function plate(text,w,h,bg){
+  const c=document.createElement('canvas'); c.width=512; c.height=Math.round(512*h/w);
+  const g=c.getContext('2d'); g.fillStyle=bg; g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#fff'; g.font=`bold ${Math.min(c.height*0.5,54)}px system-ui,sans-serif`; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text,256,c.height/2);
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));
+  m.rotation.y=Math.PI; scene.add(m); return m;
+}
+plate('Choose your killer',3,0.55,'#1c1c22').position.set(40,3.15,5.9);
+const KILLER_NAMES={rad:'Raddish',hang:'Hanger'};
+let note='', noteUntil=0, equipAt=0;
+function equip(type){
+  if(performance.now()-equipAt<600) return;
+  equipAt=performance.now(); killerType=type; drawControls(type);
+  note='You have equipped '+KILLER_NAMES[type]; noteUntil=equipAt+1000;
+  if(ac) tone(type==='hang'?220:330,0.25,0.25);
+}
+const glass=new THREE.MeshStandardMaterial({color:0x9fd4e0,transparent:true,opacity:0.18,depthWrite:false,roughness:0.2,side:THREE.DoubleSide});
+const tubes=[['rad',41.3,radSkin,radFace,radAxe],['hang',38.7,hangSkin,hangFace,hanger]].map(([type,x,skin,face,weapon])=>{
+  const z=4.4, add=(geo,mat,px,py,pz)=>{const m=new THREE.Mesh(geo,mat); m.position.set(px,py,pz); scene.add(m); return m;};
+  add(new THREE.CylinderGeometry(0.72,0.78,0.4,20),metalDark,x,0.2,z);
+  add(new THREE.CylinderGeometry(0.72,0.72,0.18,20),metalDark,x,2.75,z);
+  add(new THREE.CylinderGeometry(0.66,0.66,2.3,20,1,true),glass,x,1.52,z);
+  const big=type==='hang'?1.3:1;
+  const top=add(head.geometry,skin,x,1.75,z); top.scale.setScalar(big);
+  const features=face.clone(); features.visible=true; top.add(features);
+  for(const e of [-1,1]) add(new THREE.SphereGeometry(0.075*big,16,10),skin,x+e*0.4,1.2,z-0.08);
+  const held=weapon.clone(); held.visible=true; held.position.set(x+0.4,1.2,z-0.08); scene.add(held);
+  solid(1.3,2.85,1.3, x,1.42,z, hidden); // you can't walk into the tube
+  const button=plate(KILLER_NAMES[type],0.55,0.22,type==='hang'?'#3b2325':'#55282a');
+  button.position.set(x,1,z-0.8);
+  return {type,button,box:new THREE.Box3().setFromCenterAndSize(button.position,V(0.55,0.22,0.08)),touch:false};
+});
+function checkTubes(){
+  for(const t of tubes){
+    const touch=hands.some(h=>t.box.distanceToPoint(h.mesh.position)<0.08);
+    if(touch&&!t.touch) equip(t.type);
+    t.touch=touch;
   }
 }
+
+// Lobby dressing: neon, rug, glowing tubes and a rule board
+{
+  const mk=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); scene.add(m); return m;};
+  const neon=color=>new THREE.MeshBasicMaterial({color});
+  const red=neon(0xff2f45), teal=neon(0x2fe6d0), warm=neon(0xffd9a0);
+  // light strips round the floor and ceiling, and up the corners
+  for(const [y,mat] of [[0.03,red],[4.97,teal]]) for(const e of [-5.97,5.97]){
+    mk(new THREE.BoxGeometry(11.94,0.04,0.04),mat,40,y,e); mk(new THREE.BoxGeometry(0.04,0.04,11.94),mat,40+e,y,0);
+  }
+  for(const x of [-5.97,5.97]) for(const z of [-5.97,5.97]) mk(new THREE.BoxGeometry(0.05,4.94,0.05),red,40+x,2.5,z);
+  // round rug with gold rings
+  [[3.5,0x3d0c12],[3.25,0xb08a3e],[3.15,0x5a1219],[1.3,0xb08a3e],[1.2,0x26080c]].forEach(([r,color],i)=>
+    {const m=paint('#'+color.toString(16).padStart(6,'0')); lobbyLit.push(m); mk(new THREE.CircleGeometry(r,48),m,40,0.004+i*0.003,0).rotation.x=-Math.PI/2;});
+  // chandelier: two rings of candles
+  mk(new THREE.CylinderGeometry(0.02,0.02,1,6),metalDark,40,4.5,0);
+  for(const [r,y,n] of [[1,3.95,12],[0.55,4.35,6]]){
+    mk(new THREE.TorusGeometry(r,0.035,6,40),metalDark,40,y,0).rotation.x=Math.PI/2;
+    for(let i=0;i<n;i++){
+      const a=i/n*Math.PI*2, x=40+Math.sin(a)*r, z=Math.cos(a)*r;
+      mk(new THREE.CylinderGeometry(0.025,0.025,0.16,6),warm,x,y+0.09,z);
+      mk(new THREE.SphereGeometry(0.035,6,5),neon(0xffa030),x,y+0.2,z).scale.y=1.8;
+    }
+  }
+  // soft glows
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d'), l=g.createRadialGradient(64,64,0,64,64,64);
+  l.addColorStop(0,'#fff'); l.addColorStop(1,'#000'); g.fillStyle=l; g.fillRect(0,0,128,128);
+  const soft=new THREE.CanvasTexture(c);
+  const glow=(color,size,x,y,z)=>mk(new THREE.PlaneGeometry(size,size),new THREE.MeshBasicMaterial({map:soft,color,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),x,y,z);
+  for(const [x,mat,color] of [[41.3,red,0x80101c],[38.7,teal,0x0d6a60]]){
+    for(const y of [0.42,2.64]) mk(new THREE.TorusGeometry(0.69,0.03,6,40),mat,x,y,4.4).rotation.x=Math.PI/2;
+    glow(color,3.2,x,0.03,4.2).rotation.x=-Math.PI/2;
+    glow(color,3.4,x,1.6,5.97).rotation.y=Math.PI;
+    const light=new THREE.PointLight(color,1.2,4); light.position.set(x,2.4,3.6); scene.add(light);
+  }
+  // wall signs
+  const board=(lines,w,h,x,y,z,turn,color)=>{
+    const c=document.createElement('canvas'); c.width=1024; c.height=Math.round(1024*h/w);
+    const g=c.getContext('2d'), t2=new THREE.CanvasTexture(c);
+    const draw=(lines,color)=>{
+    g.clearRect(0,0,c.width,c.height); g.textAlign='center'; g.textBaseline='middle';
+    g.strokeStyle=color; g.lineWidth=12; g.strokeRect(10,10,c.width-20,c.height-20);
+    lines.forEach((t,i)=>{g.font=`bold ${i?48:lines.length>1?76:150}px system-ui,sans-serif`; g.fillStyle=i?'#fff':color; g.fillText(t,512,c.height*(i+0.5)/lines.length);});
+    t2.needsUpdate=true; };
+    draw(lines,color);
+    mk(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t2,transparent:true}),x,y,z).rotation.y=turn;
+    return draw;
+  };
+  board(['MIRROR BOX'],4,0.9,40,3.2,-5.97,0,'#ff2f45');
+  board(['HOW TO PLAY','One player is the killer','Survivors have 30 HP','Survive 3 minutes to win','Slap the door buttons to block the way'],4,2.6,34.03,2.3,0,Math.PI/2,'#2fe6d0');
+  const CONTROLS={
+    rad:[['RADDISH CONTROLS','Trigger: drop or throw the axe','Trigger again: call it back','Swing the axe: hit survivors','Punch or chop to break doors'],'#ff2f45'],
+    hang:[['HANGER CONTROLS','Trigger: fire or recall the hook','B: zip to a stuck hook','Jerk your hand: yank it free','Swing: hit and latch on'],'#2fe6d0']
+  };
+  const draw=board(CONTROLS.rad[0],4,2.6,45.97,2.3,0,-Math.PI/2,CONTROLS.rad[1]);
+  drawControls=type=>draw(...CONTROLS[type]);
+}
+
 // Bunker: 30 x 30, painted textures made here so there are no image files
 function paint(base,draw){
   const c=document.createElement('canvas'); c.width=c.height=256;
@@ -1624,6 +2026,7 @@ function drawHud(me){
   hudAt=performance.now();
   const g=game, left=Math.max(0,g.end-performance.now()), sec=Math.ceil(left/1000);
   hg.clearRect(0,0,512,512); hg.textAlign='center'; hg.textBaseline='middle'; hg.font='bold 34px system-ui,sans-serif';
+  if(performance.now()<noteUntil) label2(note,494);
   if(g.p==='wait') label2('Waiting for 2 players',40);
   if(g.p==='over') label2(g.win,40);
   if(g.p==='spin'){
@@ -1639,7 +2042,7 @@ function drawHud(me){
   }
   if(g.p==='round'){
     label2(Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'),40);
-    if(left>174000) label2(g.names[g.ids.indexOf(g.pick)]+' is Raddish',90);
+    if(left>174000) label2(g.names[g.ids.indexOf(g.pick)]+' is '+(g.kind==='Hanger'?'Hanger':'Raddish'),90);
     else if(g.dead.includes(me)) label2('You died',90);
     if(me!==g.pick&&g.ids.includes(me)){
       const hp=Math.max(0,HP-(g.hurt[me]||0));
@@ -1692,7 +2095,7 @@ function gameTick(dt){
           game.names=all.map(p=>p.sameTab?myName:String(p.presence.n||'Player').slice(0,12));
           game.pick=game.ids[Math.random()*all.length|0];
         }
-        if(now>=game.end){start('round',180000); game.dead=[]; game.hurt={}; game.open=[0,0]; game.door=[0,0]; game.n++;}
+        if(now>=game.end){const p=all.find(p=>p.peer===game.pick); game.kind=(p.sameTab?killerType:p.presence.kt)==='hang'?'Hanger':'Raddish'; start('round',180000); game.dead=[]; game.hurt={}; game.open=[0,0]; game.door=[0,0]; game.n++;}
       }
     } else if(game.p==='round'){
       const k=all.find(p=>p.peer===game.pick);
@@ -1702,7 +2105,7 @@ function gameTick(dt){
         if(!game.dead.includes(id)&&game.hurt[id]>=HP) game.dead.push(id);
       }
       const caught=k&&game.ids.every(id=>id===game.pick||game.dead.includes(id)||!here(id));
-      if(caught||!k||now>=game.end){game.win=caught?'Raddish wins':'Survivors win'; start('over',6000);}
+      if(caught||!k||now>=game.end){game.win=caught?game.kind+' wins':'Survivors win'; start('over',6000);}
     } else if(now>=game.end) start('wait',0);
   } else {
     const h=host.presence.G;
@@ -1748,12 +2151,12 @@ function gameTick(dt){
       if((swung&&d.box.distanceToPoint(blade)<0.15)||(thrown&&a.mode==='stuck'&&d.box.distanceToPoint(blade)<0.5)) hitDoor(d,i);
     });
     if(swung||thrown) for(const [id,o] of others){
-      if(!game.ids.includes(id)||game.dead.includes(id)||(thrown&&struck.has(id))||(swung&&performance.now()<(punchedAt['s'+id]||0))) continue;
+      if(!game.ids.includes(id)||game.dead.includes(id)||(thrown&&struck.has(id))||(swung&&performance.now()<(punchedAt['s'+id]||0))||(hooked&&hooked.id===id)) continue;
       const body=o.h.position.clone(); body.y-=0.4;
       const touches=(at,r)=>(thrown?path.closestPointToPoint(at,true,near2):blade).distanceTo(at)<r;
       if(!touches(o.h.position,0.4)&&!touches(body,0.45)) continue;
       victims[id]=Math.min(HP,(victims[id]||0)+(thrown?THROW:SWING));
-      if(swung) punchedAt['s'+id]=performance.now()+700;
+      if(swung){punchedAt['s'+id]=performance.now()+700; latch({id});}
       if(thrown) struck.add(id);
     }
   }
@@ -1775,9 +2178,15 @@ function gameTick(dt){
     if(touch&&!d.pressed&&d.shape!=='broken'){presses[i]++; if(ac) tone(500,0.2,0.08);}
     d.pressed=touch;
   });
+  if(playing&&!killer&&dt>0){
+    const k=all.find(p=>p.peer===game.pick), hk=k&&!k.sameTab&&k.presence.rv===game.n&&k.presence.hk;
+    if(Array.isArray(hk)&&hk[0]===me&&nums(hk.slice(1),3)) dragged(hk.slice(1),dt);
+    const yk=k&&!k.sameTab&&k.presence.rv===game.n&&k.presence.yk;
+    if(Array.isArray(yk)&&yk[1]===me&&Number.isFinite(yk[0])&&yk[0]!==lastYank&&nums(k.presence.h,7)){lastYank=yk[0]; yanked(k.presence.h);}
+  }
   feelPain(playing&&!killer?(game.hurt[me]||0)/HP:0);
   drawHud(me);
-  return {dp:[...presses],dh:[...knocks],j:joinedAt,rv:game.n,v:victims,G:host.sameTab?{p:game.p,left:Math.max(0,Math.round(game.end-now)),pick:game.pick,ids:game.ids,names:game.names,dead:game.dead,hurt:game.hurt,open:game.open,door:game.door,n:game.n,win:game.win}:null};
+  return {yk:yankMsg,hk:hooked&&hooked.id?[hooked.id,...round(hookPoint().toArray())]:null,dp:[...presses],dh:[...knocks],j:joinedAt,rv:game.n,v:victims,G:host.sameTab?{p:game.p,left:Math.max(0,Math.round(game.end-now)),pick:game.pick,ids:game.ids,names:game.names,dead:game.dead,hurt:game.hurt,open:game.open,door:game.door,kind:game.kind,n:game.n,win:game.win}:null};
 }
 
 for(const [kind,list] of [['metal',[metal,metalDark,hidden]],['concrete',[concrete,wallTex,floorTex,roofTex]],['wood',[crate,woodTex]],['sand',[burlap]]])
@@ -1793,15 +2202,23 @@ function lampLit(shader){
   #endif
   vLampPos=(modelMatrix*lp).xyz;`);
   shader.fragmentShader=`varying vec3 vLampPos;
+  float glowAt(vec3 p,float s){vec3 d=vLampPos-p; return exp(-dot(d,d)/s);}
   float lamp(float x,float z){vec3 d=vLampPos-vec3(x,3.85,z); d.y*=0.6; return exp(-dot(d,d)/13.0);}
   `+shader.fragmentShader.replace('#include <tonemapping_fragment>',`if(vLampPos.x>60.0){
     float l=lamp(61.5,0.0)+lamp(98.5,0.0);
     for(int i=-1;i<2;i++) for(int j=-1;j<2;j++) l+=lamp(80.0+float(i)*10.0,float(j)*10.0);
     gl_FragColor.rgb*=vec3(0.13,0.14,0.17)+vec3(1.25,1.0,0.68)*min(l,1.1);
+  } else if(vLampPos.x>30.0){
+    vec3 c=vec3(0.07,0.07,0.1);
+    c+=vec3(1.3,0.9,0.55)*glowAt(vec3(40.0,4.0,0.0),11.0); // chandelier
+    c+=vec3(1.0,0.2,0.25)*glowAt(vec3(41.3,2.0,4.0),4.0)+vec3(0.15,0.9,0.8)*glowAt(vec3(38.7,2.0,4.0),4.0);
+    c+=vec3(1.1,1.05,0.95)*(glowAt(vec3(41.3,2.1,3.7),0.9)+glowAt(vec3(38.7,2.1,3.7),0.9)); // the killers in their tubes
+    c+=vec3(0.5,0.4,0.35)*(glowAt(vec3(34.6,3.2,0.0),3.0)+glowAt(vec3(45.4,3.2,0.0),3.0)+glowAt(vec3(40.0,3.6,-5.2),3.0));
+    gl_FragColor.rgb*=min(c,vec3(1.4));
   }
   #include <tonemapping_fragment>`);
 }
-[wallTex,floorTex,roofTex,woodTex,burlap,hazard,metal,metalDark,grey,radSkin].forEach(m=>m.onBeforeCompile=lampLit);
+[wallTex,floorTex,roofTex,woodTex,burlap,hazard,metal,metalDark,grey,radSkin,hangSkin,hangPaint,eyePink,...lobbyLit].forEach(m=>m.onBeforeCompile=lampLit);
 pool.visible=false; bunkerLight.intensity=0;
 
 // Input and loop
@@ -1821,7 +2238,12 @@ function readPose(frame){
     const h=hands[src.handedness==='right'?1:0];
     const pose=src.gripSpace&&frame.getPose(src.gripSpace,space);
     if(pose) toWorld(pose.transform,h.target,h.quat);
-    if(src.handedness==='right'&&src.gamepad) stick=src.gamepad.axes[2]||0;
+    if(src.handedness==='right'&&src.gamepad){
+      stick=src.gamepad.axes[2]||0;
+      const b=!!(src.gamepad.buttons[5]&&src.gamepad.buttons[5].pressed); // the B button
+      if(b&&!bDown&&started) zip();
+      bDown=b;
+    }
   }
   if(Math.abs(stick)<0.3) canTurn=true;
   else if(canTurn&&Math.abs(stick)>0.7){canTurn=false; turn(stick>0?-45:45);}
@@ -1839,7 +2261,7 @@ renderer.setAnimationLoop((time,frame)=>{
       hands.forEach((h,i)=>{if(!h.target.lengthSq()) h.target.copy(headPos).add(V(i?0.25:-0.25,-0.4,-0.2));});
       reset(); started=true;
     } else if(dt>0){ if(pivot>=0) swing(dt); else {rigidbody(dt); locomotion(dt);} follow(dt); wind(velocity.length()); gust(dt); }
-    place(); if(dt>0){updateAxe(dt); checkSlap(); checkPoke(); syncPlayers(dt); ambience(); updateDummies(dt); playerFace();}
+    place(); if(dt>0){updateAxe(dt); tether(dt); updateHook(dt); checkSlap(); checkTubes(); checkPoke(); syncPlayers(dt); ambience(); updateDummies(dt); playerFace();}
   }
   renderer.render(scene,camera);
 });
@@ -1859,7 +2281,7 @@ btn.onclick=async()=>{
   try{
     const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
     session.addEventListener('end',()=>{
-      started=false; leaveParty(); ambience(); status='Press CODE to join friends'; drawPc(); syncPlayers(); wind(0); setKiller(killer); hands[1].quat.identity(); gusts.visible=false; rig.position.set(0,0,-4); rig.rotation.set(0,0,0); heading=lean=0;
+      started=false; hooked=null; leaveParty(); ambience(); status='Press CODE to join friends'; drawPc(); syncPlayers(); wind(0); setKiller(killer); hands[1].quat.identity(); gusts.visible=false; rig.position.set(0,0,-4); rig.rotation.set(0,0,0); heading=lean=0;
       camera.position.set(0,1.6,0); camera.quaternion.identity();
       document.getElementById('ui').hidden=false;
     });
@@ -1876,12 +2298,18 @@ btn.onclick=async()=>{
         if(key && key.distance<3) return typeKey(key.uv.x,key.uv.y);
         const at=ray.intersectBox(signBox,V());
         if(at && at.distanceTo(ray.origin)<3) return pressButton();
+        const hangAt=ray.intersectBox(hangBox,V());
+        if(hangAt && hangAt.distanceTo(ray.origin)<3) return pressButton('hang');
         const spawnAt=ray.intersectBox(spawnBox,V());
         if(spawnAt && spawnAt.distanceTo(ray.origin)<3) return spawnDummy();
         const clearAt=ray.intersectBox(clearBox,V());
         if(clearAt && clearAt.distanceTo(ray.origin)<3) return clearAll();
+        for(const t of tubes){
+          const at=ray.intersectBox(t.box,V());
+          if(at && at.distanceTo(ray.origin)<3) return equip(t.type);
+        }
       }
-      if(e.inputSource.handedness==='right') trigger();
+      if(e.inputSource.handedness==='right') trigger(pose?ray.direction.clone():null);
     });
     const side=e=>e.inputSource.handedness==='right'?1:0;
     session.addEventListener('squeezestart',e=>{if(!grabBar(side(e))) grab(side(e));});
@@ -1896,4 +2324,6 @@ addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
 });
-</script
+</script>
+
+
