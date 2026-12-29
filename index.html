@@ -1,4 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta charset="utf-8">
 <title>Mirror Box</title>
 <meta name="claude:search" content="A WebXR VR game in a big box with a mirror. You move by pushing off surfaces with your hands, like Gorilla Tag, and your avatar is a grey low-poly head and two hands.">
@@ -15,6 +16,7 @@ canvas{display:none!important}
 <div id="ui"><button id="vr">Enter VR</button><p id="msg"></p></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Reflector.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 /* Locomotion ported from GorillaLocomotion (Player.cs)
 MIT License. Copyright (c) 2021 Another-Axiom
@@ -1226,7 +1228,35 @@ screen.position.set(2.5,1.15,-4.9); pc.add(screen);
 let myName='Player'+(100+Math.random()*900|0);
 try{myName=localStorage.getItem('mirrorbox-name')||myName;}catch(e){}
 let field='name', typed=myName, codeIn='', joined='', party=null, status='Type a name, then press OK', net=null, joining=false;
-if(window.claude) window.claude.use('room').then(r=>{net=r;},()=>{});
+// Outside Claude (GitHub Pages and so on) players meet through a free public MQTT relay. Same calls as Claude's room
+const RELAY='wss://broker.emqx.io:8084/mqtt';
+const relayNet={join:name=>new Promise((ok,fail)=>{
+  const client=window.mqtt.connect(RELAY,{connectTimeout:8000,reconnectPeriod:2000});
+  const topic='mirrorbox-v1/'+name+'/', me='p'+Math.random().toString(36).slice(2,12), mine={}, seen=new Map();
+  const giveUp=setTimeout(()=>{client.end(true); fail(new Error('no relay'));},10000);
+  client.on('message',(t,data)=>{
+    const id=t.slice(topic.length);
+    if(id===me||data.length>20000) return;
+    if(!data.length){seen.delete(id); return;}
+    try{
+      const presence=JSON.parse(data.toString());
+      if(presence&&typeof presence==='object'&&(seen.size<12||seen.has(id))) seen.set(id,{peer:id,sameTab:false,presence,at:performance.now()});
+    }catch(e){}
+  });
+  client.on('connect',()=>client.subscribe(topic+'+',err=>{
+    if(err) return;
+    clearTimeout(giveUp);
+    ok({
+      presence(patch){Object.assign(mine,patch); if(client.connected) client.publish(topic+me,JSON.stringify(mine)); return Promise.resolve();},
+      peers(){
+        for(const [id,p] of seen) if(performance.now()-p.at>5000) seen.delete(id);
+        return [{peer:me,sameTab:true,presence:mine},...seen.values()];
+      },
+      leave(){client.publish(topic+me,''); client.end(); return Promise.resolve();}
+    });
+  }));
+})};
+const netReady=window.claude?window.claude.use('room').then(r=>{net=r;},()=>{}):Promise.resolve(window.mqtt&&(net=relayNet));
 const keys=[];
 ['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach((row,j)=>[...row].forEach((c,i)=>
   keys.push({c,x:12+i*100+(10-row.length)*50,y:210+j*85,w:96,h:81})));
@@ -1251,9 +1281,14 @@ function leaveParty(){
   party=null; joined=''; hud.visible=false; pain.visible=false; setKiller(false); go('home');
 }
 async function joinCode(code){
-  if(!net){status='Multiplayer isn’t available here'; return;}
   if(joining) return;
-  joining=true; status='Joining '+code+'…'; drawPc();
+  joining=true; status='Connecting…'; drawPc();
+  await Promise.race([netReady,new Promise(done=>setTimeout(done,15000))]);
+  if(!net){
+    status='No connection. Check your internet and reload';
+    joining=false; drawPc(); return;
+  }
+  status='Joining '+code+'…'; drawPc();
   try{
     leaveParty();
     party=await net.join('mb-'+code.toLowerCase()); joined=code;
@@ -1861,8 +1896,4 @@ addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
 });
-</script>
-
-
-
-</body></html>
+</script
